@@ -1,0 +1,9 @@
+# LocalNetSpy — Python dependencies
+# Install with:  pip install -r requirements.txt
+
+scapy>=2.5.0
+streamlit>=1.32.0
+plotly>=5.20.0
+pandas>=2.0.0
+colorama>=0.4.6
+netifaces>=0.11.0      # interface/subnet detection

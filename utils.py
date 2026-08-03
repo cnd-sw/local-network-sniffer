@@ -110,7 +110,7 @@ def arp_scan(subnet: str, iface: str, timeout: float = 2.0) -> list[dict]:
             Fore.GREEN + f"  [+] {ip:16s}  {mac}  {vendor[:30]}" + Style.RESET_ALL
         )
 
-    print(Fore.CYAN + f"[*] ARP scan complete — {len(devices)} hosts found." + Style.RESET_ALL)
+    print(Fore.CYAN + f"[*] ARP scan complete - {len(devices)} hosts found." + Style.RESET_ALL)
     return devices
 
 
@@ -143,6 +143,16 @@ def get_local_subnet(iface: str) -> Optional[str]:
         return f"{parts[0]}.0/24"
     except Exception:
         return "192.168.1.0/24"
+
+
+def is_local_ip(ip: str) -> bool:
+    """True only for local/private addresses (RFC1918, CGNAT/hotspot, link-local,
+    loopback). Used to keep remote internet IPs out of the device table."""
+    try:
+        addr = ipaddress.ip_address(ip)
+        return addr.is_private or addr.is_link_local or addr.is_loopback
+    except Exception:
+        return False
 
 
 def get_default_iface() -> str:

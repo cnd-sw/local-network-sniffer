@@ -67,13 +67,27 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_dns_query   ON dns_queries(query);
             CREATE INDEX IF NOT EXISTS idx_bw_mac      ON bandwidth(mac);
         """)
-    print("[DB] Database initialised →", DB_PATH)
+
+        # Heal any pre-existing rows with mixed-case MACs (from before MACs were
+        # normalised): merge each uppercase row into its lowercase twin, carrying
+        # over the trusted flag, so a device can't appear twice.
+        for d in conn.execute("SELECT * FROM devices WHERE mac != lower(mac)").fetchall():
+            lm   = d["mac"].lower()
+            twin = conn.execute("SELECT is_known FROM devices WHERE mac=?", (lm,)).fetchone()
+            if twin:
+                if d["is_known"]:
+                    conn.execute("UPDATE devices SET is_known=1 WHERE mac=?", (lm,))
+                conn.execute("DELETE FROM devices WHERE mac=?", (d["mac"],))
+            else:
+                conn.execute("UPDATE devices SET mac=? WHERE mac=?", (lm, d["mac"]))
+    print("[DB] Database initialised ->", DB_PATH)
 
 
 # ── Device helpers ────────────────────────────────────────────────────────────
 
 def upsert_device(mac: str, ip: str, hostname: str = "", vendor: str = "") -> bool:
     """Insert or update a device. Returns True if this is a NEW device."""
+    mac = (mac or "").lower()   # normalise so 0E:.. and 0e:.. are the same device
     now = datetime.utcnow().isoformat()
     with _lock, get_conn() as conn:
         existing = conn.execute(
@@ -101,9 +115,18 @@ def get_all_devices():
         ).fetchall()]
 
 
-def mark_known(mac: str):
+def mark_known(mac: str) -> bool:
+    """Flag a device as known/trusted. Returns False if the MAC isn't in the DB."""
     with _lock, get_conn() as conn:
-        conn.execute("UPDATE devices SET is_known=1 WHERE mac=?", (mac,))
+        cur = conn.execute("UPDATE devices SET is_known=1 WHERE mac=?", ((mac or "").lower(),))
+        return cur.rowcount > 0
+
+
+def mark_unknown(mac: str) -> bool:
+    """Clear the known/trusted flag. Returns False if the MAC isn't in the DB."""
+    with _lock, get_conn() as conn:
+        cur = conn.execute("UPDATE devices SET is_known=0 WHERE mac=?", ((mac or "").lower(),))
+        return cur.rowcount > 0
 
 
 # ── Traffic helpers ───────────────────────────────────────────────────────────

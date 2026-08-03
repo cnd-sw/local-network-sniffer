@@ -2,10 +2,10 @@
 sniffer.py - Core packet sniffing engine using Scapy.
 
 Passive mode: listens promiscuously and parses every packet.
-Active mode:  optional ARP spoofing (MITM) — clearly gated behind a flag.
+Active mode:  optional ARP spoofing (MITM) - clearly gated behind a flag.
 
-⚠️  ARP SPOOFING IS ONLY LEGAL ON NETWORKS AND DEVICES YOU OWN OR
-    HAVE EXPLICIT WRITTEN PERMISSION TO TEST. ⚠️
+[!] ARP SPOOFING IS ONLY LEGAL ON NETWORKS AND DEVICES YOU OWN OR
+    HAVE EXPLICIT WRITTEN PERMISSION TO TEST. [!]
 """
 
 import threading
@@ -29,7 +29,7 @@ class SnifferState:
         self.packet_count  = 0
         self.bytes_total   = 0
         self.protocol_counts: dict[str, int] = {}
-        self.device_bytes: dict[str, dict]   = {}  # mac → {out, in}
+        self.device_bytes: dict[str, dict]   = {}  # mac -> {out, in}
         self.new_device_alerts: list[dict]   = []
         self.running = False
 
@@ -107,7 +107,7 @@ def _handle_packet(pkt, on_new_device: Optional[Callable] = None):
                     STATE.add_alert(alert)
                     print(
                         Fore.YELLOW +
-                        f"  [!] NEW DEVICE → {ip:16s}  {mac}  {vendor}" +
+                        f"  [!] NEW DEVICE -> {ip:16s}  {mac}  {vendor}" +
                         Style.RESET_ALL
                     )
                     if on_new_device:
@@ -121,8 +121,11 @@ def _handle_packet(pkt, on_new_device: Optional[Callable] = None):
             proto_num = pkt[IP].proto
             protocol  = utils.proto_name(proto_num)
 
-            # Update device table for source IP
-            if src_mac:
+            # Update device table for source IP — but ONLY for local addresses.
+            # On a router/hotspot, inbound packets carry a local src_mac (the
+            # gateway) with a REMOTE src_ip (e.g. a Google server); recording
+            # those would pollute the device list with internet IPs.
+            if src_mac and utils.is_local_ip(src_ip):
                 vendor   = utils.mac_to_vendor(src_mac)
                 hostname = utils.resolve_hostname(src_ip)
                 is_new   = db.upsert_device(src_mac, src_ip, hostname, vendor)
@@ -131,7 +134,7 @@ def _handle_packet(pkt, on_new_device: Optional[Callable] = None):
                     STATE.add_alert(alert)
                     print(
                         Fore.YELLOW +
-                        f"  [!] NEW DEVICE → {src_ip:16s}  {src_mac}  {vendor}" +
+                        f"  [!] NEW DEVICE -> {src_ip:16s}  {src_mac}  {vendor}" +
                         Style.RESET_ALL
                     )
                     if on_new_device:
@@ -245,15 +248,15 @@ class PacketSniffer(threading.Thread):
 
 
 # ── ADVANCED: ARP Spoof / MITM ────────────────────────────────────────────────
-# ⚠️  WARNING ⚠️
+# !! WARNING !!
 # The following code performs ARP poisoning, which redirects traffic through
 # this machine. THIS IS ILLEGAL on networks you do not own or have explicit
 # written authorisation to test.
 #
 # USE ONLY IN:
-#   • Your own home lab
-#   • A virtual machine environment you control entirely
-#   • A CTF / penetration testing lab with written authorisation
+#   - Your own home lab
+#   - A virtual machine environment you control entirely
+#   - A CTF / penetration testing lab with written authorisation
 #
 # Misuse may violate the Computer Fraud and Abuse Act (US), Computer Misuse
 # Act (UK), and equivalent laws worldwide.
@@ -261,16 +264,16 @@ class PacketSniffer(threading.Thread):
 
 class ARPSpoofer(threading.Thread):
     """
-    ADVANCED MODE — ARP poisoning / MITM.
+    ADVANCED MODE - ARP poisoning / MITM.
     Poisons ARP caches of `target_ip` and the gateway to intercept traffic.
 
-    ⚠️  ONLY USE ON DEVICES AND NETWORKS YOU OWN ⚠️
+    !! ONLY USE ON DEVICES AND NETWORKS YOU OWN !!
     """
 
     WARNING = (
         "\n" +
         Fore.RED + "█" * 60 + Style.RESET_ALL + "\n"
-        + Fore.RED + "  ⚠️  ARP SPOOF / MITM — ADVANCED MODE ACTIVE ⚠️\n" + Style.RESET_ALL
+        + Fore.RED + "  [!] ARP SPOOF / MITM - ADVANCED MODE ACTIVE [!]\n" + Style.RESET_ALL
         + Fore.RED + "  THIS IS ONLY LEGAL ON NETWORKS YOU OWN OR HAVE\n" + Style.RESET_ALL
         + Fore.RED + "  EXPLICIT WRITTEN PERMISSION TO AUDIT.\n" + Style.RESET_ALL
         + Fore.RED + "  MISUSE IS A CRIMINAL OFFENCE IN MOST JURISDICTIONS.\n" + Style.RESET_ALL
